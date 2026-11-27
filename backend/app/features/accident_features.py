@@ -628,7 +628,137 @@ def detect_accident_hotspots(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-#  9. SEGMENT-LEVEL ACCIDENT FEATURES
+#  9. HOTSPOT ROAD-SNAPPING
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Snapping is performed for VISUALIZATION only.
+# DBSCAN cluster membership, accident counts, and source coordinates are NEVER
+# modified.  The original centroid is always preserved as ``latitude``/``longitude``
+# in the properties dict.
+
+#: OSM highway types considered suitable anchor roads for snapping.
+#: Excludes footways, cycleways, paths, and service roads.
+_SNAP_ALLOWED_HIGHWAYS: list[str] = [
+    "motorway", "motorway_link",
+    "trunk", "trunk_link",
+    "primary", "primary_link",
+    "secondary", "secondary_link",
+    "tertiary", "tertiary_link",
+    "unclassified",
+    "residential",
+    "road",
+]
+
+#: Default maximum distance (m) within which we will snap a centroid to a road.
+DEFAULT_SNAP_MAX_DISTANCE_M: float = 150.0
+
+#: DBSCAN eps (m) used when generating the on-disk file — reflected in the popup
+#: so users understand the cluster coverage.
+_DBSCAN_EPS_M: float = DEFAULT_HOTSPOT_EPS_M
+
+
+def snap_hotspots_geojson(
+    geojson: dict,
+    max_snap_distance_m: float = DEFAULT_SNAP_MAX_DISTANCE_M,
+) -> dict:
+    """
+    Enrich a hotspot GeoJSON FeatureCollection with road-snapping information.
+
+    For each hotspot feature:
+    - The DBSCAN centroid (``latitude``/``longitude`` + ``geometry.coordinates``) is
+      preserved unchanged.
+    - The nearest OSM road geometry within ``max_snap_distance_m`` is found using
+      the existing ``OSMMatcher`` singleton.
+    - ``snapped_latitude``, ``snapped_longitude``, ``road_name``, ``road_class``,
+      ``snap_distance_m``, and ``snap_radius_m`` are added to ``properties``.
+    - The GeoJSON ``geometry.coordinates`` remain at the original DBSCAN centroid
+      so downstream consumers that rely on the geometry (e.g. segment proximity
+      scoring) are unaffected.
+
+    Parameters
+    ----------
+    geojson             : A ``{"type": "FeatureCollection", "features": [...]}`` dict.
+    max_snap_distance_m : Maximum road-snapping radius in metres.
+
+    Returns
+    -------
+    A new dict (shallow copy of ``geojson``) with enriched feature properties.
+    The original ``geojson`` arg is not mutated.
+    """
+    from app.features.osm_matcher import get_osm_matcher  # local import — avoids circular
+
+    matcher = get_osm_matcher()
+    features = geojson.get("features", [])
+
+    snapped_count = 0
+    unsnapped_count = 0
+
+    enriched_features = []
+    for feature in features:
+        props = dict(feature.get("properties") or {})
+        geom = feature.get("geometry") or {}
+
+        lat = props.get("latitude")
+        lon = props.get("longitude")
+
+        # Fall back to geometry coordinates when lat/lon properties are missing
+        if lat is None or lon is None:
+            coords = geom.get("coordinates", [])
+            if len(coords) == 2:
+                lon = coords[0]
+                lat = coords[1]
+
+        if lat is None or lon is None:
+            # Cannot snap — propagate unchanged with explicit null snap fields
+            props.update({
+                "snapped_latitude": None,
+                "snapped_longitude": None,
+                "road_name": "",
+                "road_class": "",
+                "snap_distance_m": None,
+                "snap_radius_m": max_snap_distance_m,
+                "cluster_radius_m": _DBSCAN_EPS_M,
+            })
+            enriched_features.append({**feature, "properties": props})
+            unsnapped_count += 1
+            continue
+
+        snap_result = matcher.snap_point_to_road(
+            lat=float(lat),
+            lon=float(lon),
+            max_snap_distance_m=max_snap_distance_m,
+            allowed_highways=_SNAP_ALLOWED_HIGHWAYS,
+        )
+
+        # Always add all snapping fields; snapped_lat/lon default to original when not snapped
+        props.update({
+            "snapped_latitude": snap_result["snapped_lat"],
+            "snapped_longitude": snap_result["snapped_lon"],
+            "road_name": snap_result["road_name"],
+            "road_class": snap_result["road_class"],
+            "snap_distance_m": snap_result["snap_distance_m"] if snap_result["snapped"] else None,
+            "snap_radius_m": max_snap_distance_m,
+            "cluster_radius_m": _DBSCAN_EPS_M,
+        })
+
+        if snap_result["snapped"]:
+            snapped_count += 1
+        else:
+            unsnapped_count += 1
+
+        enriched_features.append({**feature, "properties": props})
+
+    logger.info(
+        "[snap_hotspots_geojson] Snapping complete: %d snapped, %d retained original centroid "
+        "(max_distance=%.1fm, total=%d).",
+        snapped_count, unsnapped_count, max_snap_distance_m, len(features),
+    )
+
+    return {**geojson, "features": enriched_features}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  10. SEGMENT-LEVEL ACCIDENT FEATURES  (consumed by Module 7 / Module 8)
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def calculate_segment_accident_features(

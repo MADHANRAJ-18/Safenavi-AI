@@ -58,6 +58,12 @@ class Settings(BaseSettings):
     # Minimum number of accidents to form a hotspot cluster
     hotspot_min_samples: int = 5
 
+    # Maximum distance (metres) within which a DBSCAN centroid is snapped to the
+    # nearest suitable OSM road geometry for map-display purposes only.
+    # The original centroid coordinates are preserved; only the marker pin moves.
+    # Set to 0 to disable snapping entirely.
+    hotspot_snap_max_distance_m: float = 150.0
+
     # Radius (metres) used when computing segment-level accident features
     segment_radius_meters: float = 500.0
 

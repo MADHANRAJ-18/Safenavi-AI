@@ -37,7 +37,7 @@ function getRoadWeight(roadClass) {
  return 2.0;
 }
 
-function HeatmapPolyline({ edge, isDark = false }) {
+function HeatmapPolyline({ edge, isDark = false, onSelectEdge = null }) {
  const [shapExplanation, setShapExplanation] = useState(null);
  const [shapLoading, setShapLoading] = useState(false);
  const [shapError, setShapError] = useState(null);
@@ -121,7 +121,10 @@ function HeatmapPolyline({ edge, isDark = false }) {
       const layer = e.target;
       layer.setStyle({ weight: baseWeight, opacity: 0.86 });
      },
-     click: handleClick,
+     click: (e) => {
+      handleClick();
+      if (onSelectEdge) onSelectEdge(edge);
+     },
     }}
    >
     <Popup className="historical-risk-popup" minWidth={280}>
@@ -140,6 +143,7 @@ export default function HistoricalRiskHeatmap({
  heatmapEdges = [],
  visible = true,
  isDark = false,
+ onSelectEdge = null,
 }) {
  const sortedEdges = useMemo(() => {
   if (!heatmapEdges || heatmapEdges.length === 0) return [];
@@ -159,6 +163,7 @@ export default function HistoricalRiskHeatmap({
      key={`heatmap-edge-${edge.edge_id}`}
      edge={edge}
      isDark={isDark}
+     onSelectEdge={onSelectEdge}
     />
    ))}
   </>

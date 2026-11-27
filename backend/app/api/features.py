@@ -19,13 +19,17 @@ weather routers: prefix, tags, Pydantic request/response, error handling, loggin
 
 from __future__ import annotations
 
+import json
 import logging
-from typing import Optional
+from pathlib import Path
+from typing import Optional, Any
 from fastapi import APIRouter, HTTPException, Query, status
 
+from app.config.settings import get_settings
 from app.schemas.features import MultiRouteFeatureRequest, MultiRouteFeatureResponse, HeatmapResponse
 from app.features.feature_pipeline import run_pipeline_for_routes
 from app.features.osm_matcher import get_osm_matcher
+from app.features.accident_features import snap_hotspots_geojson
 from app.services.live_snapshot_service import live_snapshot_service
 from app.risk_engine import get_risk_engine
 
@@ -255,6 +259,81 @@ async def get_historical_risk_heatmap(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"code": "HEATMAP_ERROR", "message": "Failed to generate historical risk heatmap."},
         ) from exc
+
+
+_HOTSPOTS_CACHE: Optional[dict[str, Any]] = None
+
+
+@router.get(
+    "/features/hotspots",
+    summary="Retrieve precomputed DBSCAN accident hotspots",
+    description=(
+        "Returns verified DBSCAN historical crash clusters as a GeoJSON "
+        "FeatureCollection with accident counts, fatality statistics, and "
+        "road-snapped marker coordinates for accurate map visualization."
+    ),
+)
+async def get_accident_hotspots() -> dict[str, Any]:
+    """
+    GET /api/features/hotspots
+    Returns precomputed accident cluster points from Module 6 DBSCAN analysis,
+    enriched with road-snapped coordinates and corridor context for display.
+
+    New GeoJSON properties (added at serve-time, not written to disk):
+      snapped_latitude   : road-snapped lat for marker display (= original if no road found)
+      snapped_longitude  : road-snapped lon for marker display
+      road_name          : OSM name of the nearest road, or "" if unnamed/not found
+      road_class         : OSM highway type (e.g. "primary"), or ""
+      snap_distance_m    : metres from DBSCAN centroid to snapped point, or null
+      snap_radius_m      : maximum distance used when snapping (configurable)
+      cluster_radius_m   : DBSCAN eps in metres — represents the cluster coverage radius
+    """
+    global _HOTSPOTS_CACHE
+    if _HOTSPOTS_CACHE is not None:
+        return _HOTSPOTS_CACHE
+
+    settings = get_settings()
+    backend_dir = Path(__file__).resolve().parent.parent.parent
+    hotspot_path = backend_dir / settings.processed_data_dir / "accident_hotspots.geojson"
+
+    if not hotspot_path.exists():
+        logger.warning("Hotspots file not found at %s", hotspot_path)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "HOTSPOTS_NOT_FOUND", "message": "Accident hotspots GeoJSON file not found."},
+        )
+
+    try:
+        with open(hotspot_path, "r", encoding="utf-8") as f:
+            raw_geojson = json.load(f)
+        logger.info(
+            "Loaded %d accident hotspots from %s",
+            len(raw_geojson.get("features", [])),
+            hotspot_path,
+        )
+    except Exception as exc:
+        logger.error("Failed to load accident hotspots GeoJSON: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"code": "HOTSPOTS_LOAD_ERROR", "message": f"Could not load hotspots: {exc}"},
+        ) from exc
+
+    # Enrich with road-snapping (uses OSMMatcher singleton — already initialised).
+    # If the matcher is not ready (data missing), snap_hotspots_geojson gracefully
+    # falls back to original centroid coordinates for every feature.
+    try:
+        enriched = snap_hotspots_geojson(
+            raw_geojson,
+            max_snap_distance_m=settings.hotspot_snap_max_distance_m,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Hotspot road-snapping failed (%s) — serving raw centroids.", exc
+        )
+        enriched = raw_geojson
+
+    _HOTSPOTS_CACHE = enriched
+    return _HOTSPOTS_CACHE
 
 
 @router.get(

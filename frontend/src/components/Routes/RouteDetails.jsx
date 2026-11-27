@@ -85,6 +85,7 @@ export default function RouteDetails({
  isSimulatedClosed = false,
  onRetryFeatures = null,
  onOpenAiAssistant = null,
+ onSelectSegment = null,
 }) {
  if (!route) return null;
 
@@ -128,9 +129,17 @@ export default function RouteDetails({
     <span className="text-sm font-bold" style={{ color: hasClosure ? '#E11D48' : color }}>
      {routeLabel}
     </span>
-    {hasClosure && (
+    {hasClosure ? (
      <span className="text-[10px] font-extrabold uppercase bg-rose-600 text-white px-2 py-0.5 rounded-full shadow-xs">
       Road Closed
+     </span>
+    ) : isCurrentRouteRecommended ? (
+     <span className="text-[10px] font-extrabold uppercase bg-emerald-600 text-white px-2 py-0.5 rounded-full shadow-xs">
+      ★ Recommended
+     </span>
+    ) : (
+     <span className="text-[10px] font-extrabold uppercase bg-blue-600 text-white px-2 py-0.5 rounded-full shadow-xs">
+      Active Route
      </span>
     )}
     <span className="ml-auto flex items-center gap-3 text-sm text-slate-700 dark:text-slate-200">
@@ -275,6 +284,7 @@ export default function RouteDetails({
    <SegmentSafetyList
     segments={featureData?.segments ?? null}
     loading={featuresLoading}
+    onSelectSegment={onSelectSegment}
    />
 
    {/* ── Live Conditions (SEPARATE from Safety Score) ─────────────────── */}

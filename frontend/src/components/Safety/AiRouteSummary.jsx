@@ -25,6 +25,38 @@ import { explainRoute } from '../../services/aiApi';
 import { getHistoricalRiskColor } from '../../utils/riskClassification';
 import { parseAiBullets } from '../../utils/aiTextFormatter';
 
+function renderInlineFormatting(text) {
+  if (!text) return null;
+
+  if (text.includes('**')) {
+    const parts = text.split(/(\*\*[^*]+\*\*)/g);
+    return parts.map((part, idx) => {
+      if (part.startsWith('**') && part.endsWith('**')) {
+        return (
+          <strong key={idx} className="font-semibold text-slate-900 dark:text-slate-100">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      return part;
+    });
+  }
+
+  const colonMatch = text.match(/^([A-Za-z\s&/-]+):(\s+.*)$/);
+  if (colonMatch && !colonMatch[1].toLowerCase().startsWith('http')) {
+    return (
+      <>
+        <strong className="font-semibold text-slate-900 dark:text-slate-100">
+          {colonMatch[1]}:
+        </strong>
+        {colonMatch[2]}
+      </>
+    );
+  }
+
+  return text;
+}
+
 export default function AiRouteSummary({
   route,
   featureData,
@@ -61,13 +93,70 @@ export default function AiRouteSummary({
           safety_score: allFeaturesData[r.id]?.route_safety_score ?? null,
         }));
 
+      let liveTrafficStr = null;
+      if (trafficSummary) {
+        liveTrafficStr = trafficSummary.overall_condition || trafficSummary.summary || null;
+      }
+
+      let liveIncidentsList = null;
+      if (incidentAnalysis?.incidents && Array.isArray(incidentAnalysis.incidents)) {
+        liveIncidentsList = incidentAnalysis.incidents.slice(0, 5).map((inc) => ({
+          type: inc.type || inc.incident_type || 'Incident',
+          description: inc.description || '',
+          distance_m: inc.distance_m || 0,
+          is_closure: Boolean(inc.is_closure),
+        }));
+      }
+
+      let liveWeatherDict = null;
+      if (weather) {
+        const wCondition =
+          weather.condition ||
+          weather.weather_main ||
+          weather.weather?.weather?.main ||
+          'Clear';
+        const wDesc =
+          weather.description ||
+          weather.weather_description ||
+          weather.weather?.weather?.description ||
+          'clear conditions';
+        const wTemp =
+          weather.temp_c ??
+          weather.temperature_c ??
+          weather.weather?.temperature_c ??
+          weather.features?.temperature_c ??
+          26.0;
+        const wRain =
+          weather.rain_1h_mm ??
+          weather.weather?.rain_1h_mm ??
+          weather.features?.rain_1h_mm ??
+          0.0;
+        const wVis =
+          weather.visibility_m ??
+          weather.weather?.visibility_m ??
+          weather.features?.visibility_m ??
+          10000;
+
+        liveWeatherDict = {
+          condition: wCondition,
+          description: wDesc,
+          temp_c: wTemp != null ? Math.round(Number(wTemp) * 10) / 10 : 26.0,
+          rain_mm: Number(wRain) || 0.0,
+          visibility_m: Number(wVis) || 10000,
+        };
+      }
+
       const resp = await explainRoute({
         route_id: routeId,
         distance_km: distanceKm,
         duration_minutes: durationMin,
         safety_score: score,
         calibrated_historical_risk: calProb,
+        risk_category: featureData?.route_risk_category ?? null,
         alternative_routes: alternative_routes.length > 0 ? alternative_routes : null,
+        live_traffic: liveTrafficStr,
+        live_incidents: liveIncidentsList,
+        live_weather: liveWeatherDict,
       });
       setData(resp);
     } catch (err) {
@@ -142,7 +231,7 @@ export default function AiRouteSummary({
                   {bullets.map((bullet, idx) => (
                     <li key={idx} className="flex items-start gap-2">
                       <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400 mt-1.5 shrink-0" />
-                      <span className="flex-1">{bullet}</span>
+                      <span className="flex-1">{renderInlineFormatting(bullet)}</span>
                     </li>
                   ))}
                 </ul>

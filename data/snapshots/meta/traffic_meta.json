@@ -1,7 +1,7 @@
 {
-  "snapshot_id": "b5aef69e-3e4d-4ea8-b2f9-116efd35343d",
-  "collected_at": "2026-09-24T06:30:52.238213+00:00",
-  "status": "failed",
-  "record_count": 0,
-  "error_message": "TOMTOM_API_KEY not configured"
+  "snapshot_id": "c2046ee8-a5c7-4ed6-b5a8-2fcc7e36aee0",
+  "collected_at": "2026-10-31T05:00:09.420004+00:00",
+  "status": "ok",
+  "record_count": 15,
+  "error_message": null
 }

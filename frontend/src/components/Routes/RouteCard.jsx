@@ -179,20 +179,27 @@ export default function RouteCard({
 
     {/* Safety Score compact badge */}
     {featuresLoading ? (
-     <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 animate-pulse">
-      <ShieldCheck size={11} className="text-slate-300" />
-      <span className="w-5 h-3 bg-slate-200 rounded" />
+     <span className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 text-[10px] font-semibold animate-pulse border border-indigo-200 dark:border-indigo-800">
+      <ShieldCheck size={11} />
+      <span>Scoring…</span>
      </span>
     ) : safetyScore !== null && safetyScore !== undefined ? (
      <span
-      className="flex items-center gap-1 px-1.5 py-0.5 rounded-md text-white text-[11px] font-bold shrink-0 shadow-xs"
+      className="flex items-center gap-1 px-2 py-0.5 rounded-md text-white text-[11px] font-bold shrink-0 shadow-xs"
       style={{ backgroundColor: getScoreColor(safetyScore, riskCategory) }}
       title={`Safety Score: ${safetyScore}/100 (${riskCategory ?? 'unknown'} risk)`}
      >
-      <ShieldCheck size={10} />
-      {safetyScore}
+      <ShieldCheck size={11} />
+      <span>Score: {safetyScore}</span>
      </span>
-    ) : null}
+    ) : (
+     <span
+      className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700/60 text-slate-400 text-[10px]"
+      title="Safety score not available for this route corridor"
+     >
+      <span>Score: —</span>
+     </span>
+    )}
 
     {/* Arrow indicator */}
     <Navigation

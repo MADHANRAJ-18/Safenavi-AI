@@ -129,3 +129,29 @@ export async function getHistoricalRiskHeatmap(params = {}) {
   return [];
  }
 }
+
+/**
+ * Fetch precomputed historical accident hotspots (DBSCAN clusters).
+ *
+ * @returns {Promise<object|null>} - GeoJSON FeatureCollection of hotspots
+ */
+
+export async function getAccidentHotspots() {
+  try {
+    const response = await fetch(API_BASE + '/api/features/hotspots', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (!response.ok) {
+      throw new Error('Hotspots request failed with HTTP ' + response.status);
+    }
+
+    const data = await response.json();
+    return data;
+  } catch (err) {
+    console.warn('[featuresApi] Failed to fetch accident hotspots:', err);
+    return null;
+  }
+}

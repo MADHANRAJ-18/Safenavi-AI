@@ -1,0 +1,92 @@
+[
+  {
+    "snapshot_id": "bd0855ce-2b77-4d98-b8aa-c23ee645e7e5",
+    "latitude": 12.9716,
+    "longitude": 77.5946,
+    "road_closure": false
+  },
+  {
+    "snapshot_id": "bd0855ce-2b77-4d98-b8aa-c23ee645e7e5",
+    "latitude": 12.9784,
+    "longitude": 77.6408,
+    "road_closure": false
+  },
+  {
+    "snapshot_id": "bd0855ce-2b77-4d98-b8aa-c23ee645e7e5",
+    "latitude": 12.9279,
+    "longitude": 77.6271,
+    "road_closure": false
+  },
+  {
+    "snapshot_id": "bd0855ce-2b77-4d98-b8aa-c23ee645e7e5",
+    "latitude": 12.9165,
+    "longitude": 77.6101,
+    "road_closure": false
+  },
+  {
+    "snapshot_id": "bd0855ce-2b77-4d98-b8aa-c23ee645e7e5",
+    "latitude": 12.9116,
+    "longitude": 77.6389,
+    "road_closure": false
+  },
+  {
+    "snapshot_id": "bd0855ce-2b77-4d98-b8aa-c23ee645e7e5",
+    "latitude": 12.9591,
+    "longitude": 77.6971,
+    "road_closure": false
+  },
+  {
+    "snapshot_id": "bd0855ce-2b77-4d98-b8aa-c23ee645e7e5",
+    "latitude": 12.9698,
+    "longitude": 77.7499,
+    "road_closure": false
+  },
+  {
+    "snapshot_id": "bd0855ce-2b77-4d98-b8aa-c23ee645e7e5",
+    "latitude": 13.0043,
+    "longitude": 77.6991,
+    "road_closure": false
+  },
+  {
+    "snapshot_id": "bd0855ce-2b77-4d98-b8aa-c23ee645e7e5",
+    "latitude": 13.0358,
+    "longitude": 77.597,
+    "road_closure": false
+  },
+  {
+    "snapshot_id": "bd0855ce-2b77-4d98-b8aa-c23ee645e7e5",
+    "latitude": 13.1005,
+    "longitude": 77.5963,
+    "road_closure": false
+  },
+  {
+    "snapshot_id": "bd0855ce-2b77-4d98-b8aa-c23ee645e7e5",
+    "latitude": 13.0241,
+    "longitude": 77.5437,
+    "road_closure": false
+  },
+  {
+    "snapshot_id": "bd0855ce-2b77-4d98-b8aa-c23ee645e7e5",
+    "latitude": 12.925,
+    "longitude": 77.5938,
+    "road_closure": false
+  },
+  {
+    "snapshot_id": "bd0855ce-2b77-4d98-b8aa-c23ee645e7e5",
+    "latitude": 12.8383,
+    "longitude": 77.6768,
+    "road_closure": false
+  },
+  {
+    "snapshot_id": "bd0855ce-2b77-4d98-b8aa-c23ee645e7e5",
+    "latitude": 12.8681,
+    "longitude": 77.597,
+    "road_closure": false
+  },
+  {
+    "snapshot_id": "bd0855ce-2b77-4d98-b8aa-c23ee645e7e5",
+    "latitude": 12.856,
+    "longitude": 77.7878,
+    "road_closure": false
+  }
+]

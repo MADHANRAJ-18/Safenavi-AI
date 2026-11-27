@@ -1,0 +1,22 @@
+[
+  {
+    "snapshot_id": "fb6712d3-f815-4172-ae7c-09c5e9141e6a",
+    "latitude": 12.9716,
+    "longitude": 77.5946,
+    "temperature_c": 23.86,
+    "feels_like_c": 23.84,
+    "humidity_percent": 59,
+    "pressure_hpa": 1016,
+    "visibility_m": 10000,
+    "wind_speed_ms": 1.04,
+    "wind_gust_ms": 1.11,
+    "wind_direction_deg": 210,
+    "cloudiness_percent": 5,
+    "weather_id": 800,
+    "weather_main": "Clear",
+    "weather_description": "clear sky",
+    "rain_1h_mm": 0.0,
+    "snow_1h_mm": 0.0,
+    "collected_at": "2026-10-30T16:08:22.903129+00:00"
+  }
+]

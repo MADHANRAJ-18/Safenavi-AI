@@ -203,3 +203,32 @@ class TestHistoricalRiskHeatmap:
         assert len(res2) == 1
         assert res2[0].calibrated_risk_prob == round(cal_p, 4)
         assert res2[0].safety_score == score
+
+
+    def test_accident_hotspots_endpoint(self, client):
+        """
+        Verify that GET /api/features/hotspots returns the precomputed DBSCAN
+        accident clusters as a valid GeoJSON FeatureCollection.
+        """
+        resp = client.get("/api/features/hotspots")
+        assert resp.status_code == 200
+        data = resp.json()
+
+        assert data.get("type") == "FeatureCollection"
+        features = data.get("features", [])
+        assert len(features) == 396
+
+        sample = features[0]
+        assert sample.get("type") == "Feature"
+        assert sample.get("geometry", {}).get("type") == "Point"
+        coords = sample.get("geometry", {}).get("coordinates", [])
+        assert len(coords) == 2
+        lon, lat = coords
+        assert 77.0 <= lon <= 78.5
+        assert 12.5 <= lat <= 13.5
+
+        props = sample.get("properties", {})
+        assert "hotspot_id" in props
+        assert "accident_count" in props
+        assert props["accident_count"] >= 5
+        assert "fatal_accident_count" in props

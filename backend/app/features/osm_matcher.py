@@ -397,6 +397,183 @@ class OSMMatcher:
 
         return results
 
+    def snap_point_to_road(
+        self,
+        lat: float,
+        lon: float,
+        max_snap_distance_m: float = 100.0,
+        allowed_highways: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Snap a geographic point (WGS84) to the nearest suitable OSM road edge.
+
+        Used to correct DBSCAN cluster centroids that may fall on off-road plots
+        (due to corridor curvature) onto the nearest driveable road geometry.
+
+        Parameters
+        ----------
+        lat, lon             : WGS84 coordinates of the point to snap.
+        max_snap_distance_m  : Maximum allowed snapping distance in metres.
+                               If no road is found within this distance, the
+                               original coordinates are returned unchanged and
+                               ``snapped`` will be False.
+        allowed_highways     : Optional whitelist of OSM highway types to
+                               consider (e.g. ["primary", "secondary"]).
+                               If None, all driveable roads are candidates.
+
+        Returns
+        -------
+        dict with keys:
+            snapped (bool)         : True when a road was found and used.
+            snapped_lat (float)    : Snapped latitude  (= original if not snapped).
+            snapped_lon (float)    : Snapped longitude (= original if not snapped).
+            road_name (str)        : OSM name of the matched edge, or "".
+            road_class (str)       : Cleaned OSM highway type, or "".
+            snap_distance_m (float): Metres from original centroid to snapped point.
+                                     0.0 when not snapped.
+        """
+        if not self.is_ready or self._gdf is None or self._sindex is None:
+            logger.warning("[OSMMatcher] snap_point_to_road called but matcher not ready.")
+            return {
+                "snapped": False,
+                "snapped_lat": lat,
+                "snapped_lon": lon,
+                "road_name": "",
+                "road_class": "",
+                "snap_distance_m": 0.0,
+            }
+
+        settings = get_settings()
+        to_utm = _get_to_utm(settings.utm_epsg)
+
+        # Convert WGS84 point to UTM for metre-accurate distance calculations
+        try:
+            utm_x, utm_y = to_utm(lon, lat)
+        except Exception as exc:
+            logger.error("[OSMMatcher] CRS transform failed for (%.6f, %.6f): %s", lat, lon, exc)
+            return {
+                "snapped": False,
+                "snapped_lat": lat,
+                "snapped_lon": lon,
+                "road_name": "",
+                "road_class": "",
+                "snap_distance_m": 0.0,
+            }
+
+        point_utm = Point(utm_x, utm_y)
+
+        # 1. Query spatial index — buffer the search area to max_snap_distance_m
+        search_buf = point_utm.buffer(max_snap_distance_m)
+        cand_indices = list(self._sindex.query(search_buf, predicate="intersects"))
+
+        if not cand_indices:
+            logger.debug(
+                "[OSMMatcher] No candidate roads within %.1fm of hotspot (%.6f, %.6f).",
+                max_snap_distance_m, lat, lon,
+            )
+            return {
+                "snapped": False,
+                "snapped_lat": lat,
+                "snapped_lon": lon,
+                "road_name": "",
+                "road_class": "",
+                "snap_distance_m": 0.0,
+            }
+
+        cands = self._gdf.iloc[cand_indices].copy()
+
+        # 2. Optional highway type filter
+        if allowed_highways:
+            cands["_hw_clean"] = cands["highway"].map(clean_highway)
+            cands = cands[cands["_hw_clean"].isin(allowed_highways)].copy()
+            if cands.empty:
+                logger.debug(
+                    "[OSMMatcher] No allowed-highway candidates within %.1fm of hotspot (%.6f, %.6f).",
+                    max_snap_distance_m, lat, lon,
+                )
+                return {
+                    "snapped": False,
+                    "snapped_lat": lat,
+                    "snapped_lon": lon,
+                    "road_name": "",
+                    "road_class": "",
+                    "snap_distance_m": 0.0,
+                }
+
+        # 3. Find nearest edge and the closest point ON that edge to our centroid
+        dists = cands.geometry.distance(point_utm)
+        nearest_idx = dists.idxmin()
+        nearest_dist_m = float(dists[nearest_idx])
+
+        if nearest_dist_m > max_snap_distance_m:
+            logger.debug(
+                "[OSMMatcher] Nearest road %.1fm exceeds max_snap_distance_m=%.1fm — keeping original centroid.",
+                nearest_dist_m, max_snap_distance_m,
+            )
+            return {
+                "snapped": False,
+                "snapped_lat": lat,
+                "snapped_lon": lon,
+                "road_name": "",
+                "road_class": "",
+                "snap_distance_m": 0.0,
+            }
+
+        nearest_edge_utm = cands.loc[nearest_idx].geometry
+
+        # Project the centroid onto the nearest edge line to get the closest point on road
+        try:
+            proj_dist = nearest_edge_utm.project(point_utm)
+            snapped_point_utm = nearest_edge_utm.interpolate(proj_dist)
+            snap_utm_x = snapped_point_utm.x
+            snap_utm_y = snapped_point_utm.y
+        except Exception as exc:
+            logger.warning("[OSMMatcher] Projection failed for hotspot (%.6f, %.6f): %s", lat, lon, exc)
+            return {
+                "snapped": False,
+                "snapped_lat": lat,
+                "snapped_lon": lon,
+                "road_name": "",
+                "road_class": "",
+                "snap_distance_m": 0.0,
+            }
+
+        # 4. Back-transform snapped UTM point to WGS84
+        try:
+            utm_crs = pyproj.CRS(f"EPSG:{settings.utm_epsg}")
+            to_wgs84 = pyproj.Transformer.from_crs(utm_crs, _wgs84, always_xy=True).transform
+            snap_lon, snap_lat = to_wgs84(snap_utm_x, snap_utm_y)
+        except Exception as exc:
+            logger.warning("[OSMMatcher] Back-transform to WGS84 failed: %s", exc)
+            return {
+                "snapped": False,
+                "snapped_lat": lat,
+                "snapped_lon": lon,
+                "road_name": "",
+                "road_class": "",
+                "snap_distance_m": 0.0,
+            }
+
+        # 5. Extract road metadata for popup display
+        row = cands.loc[nearest_idx]
+        hw_clean = clean_highway(row.get("highway"))
+        raw_name = row.get("name")
+        road_name = str(raw_name) if pd.notna(raw_name) and str(raw_name).strip() else ""
+
+        logger.debug(
+            "[OSMMatcher] Hotspot (%.6f, %.6f) snapped %.1fm to '%s' (%s) → (%.6f, %.6f).",
+            lat, lon, nearest_dist_m, road_name or "<unnamed>", hw_clean, snap_lat, snap_lon,
+        )
+
+        return {
+            "snapped": True,
+            "snapped_lat": round(float(snap_lat), 6),
+            "snapped_lon": round(float(snap_lon), 6),
+            "road_name": road_name,
+            "road_class": hw_clean,
+            "snap_distance_m": round(nearest_dist_m, 1),
+        }
+
     def get_key_corridor_edges(self, limit: int = 1200) -> List[Dict[str, Any]]:
         """
         Return key arterial road edges in Bengaluru for city-wide heatmap initialization.

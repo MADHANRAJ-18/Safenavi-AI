@@ -45,6 +45,40 @@ const QUICK_QUESTIONS = [
   'What is happening right now?',
 ];
 
+function renderInlineFormatting(text) {
+  if (!text) return null;
+
+  // If text contains markdown bold **bold**
+  if (text.includes('**')) {
+    const parts = text.split(/(\*\*[^*]+\*\*)/g);
+    return parts.map((part, idx) => {
+      if (part.startsWith('**') && part.endsWith('**')) {
+        return (
+          <strong key={idx} className="font-semibold text-slate-900 dark:text-slate-100">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      return part;
+    });
+  }
+
+  // If text starts with "Label: Rest of text" (e.g. "Safety Score: 45", "Risk Category: High")
+  const colonMatch = text.match(/^([A-Za-z\s&/-]+):(\s+.*)$/);
+  if (colonMatch && !colonMatch[1].toLowerCase().startsWith('http')) {
+    return (
+      <>
+        <strong className="font-semibold text-slate-900 dark:text-slate-100">
+          {colonMatch[1]}:
+        </strong>
+        {colonMatch[2]}
+      </>
+    );
+  }
+
+  return text;
+}
+
 export default function WhyThisSection({
   edge = null,
   segment = null,
@@ -101,6 +135,15 @@ export default function WhyThisSection({
         osm_edge_id: osmEdgeId,
         segment_id: segmentId,
         route_id: routeId,
+        safety_score: data?.safety_score ?? null,
+        calibrated_historical_risk: data?.calibrated_historical_risk ?? null,
+        selected_section: data ? {
+          osm_edge_id: data.osm_edge_id,
+          road_type: data.road_type,
+          safety_score: data.safety_score,
+        } : null,
+        top_factors: data?.top_factors ?? null,
+        live_weather: data?.live_conditions?.weather ?? null,
       });
       setCustomAnswer({
         question: questionText,
@@ -193,7 +236,7 @@ export default function WhyThisSection({
                   {bullets.map((bullet, idx) => (
                     <li key={idx} className="flex items-start gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400 mt-1.5 shrink-0" />
-                      <span className="flex-1">{bullet}</span>
+                      <span className="flex-1">{renderInlineFormatting(bullet)}</span>
                     </li>
                   ))}
                 </ul>
@@ -311,13 +354,13 @@ export default function WhyThisSection({
                   {bullets.map((b, i) => (
                     <li key={i} className="flex items-start gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 shrink-0" />
-                      <span className="flex-1">{b}</span>
+                      <span className="flex-1">{renderInlineFormatting(b)}</span>
                     </li>
                   ))}
                 </ul>
               ) : (
                 <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-                  {bullets[0] || customAnswer.answer.replace(/[*_#]/g, '')}
+                  {renderInlineFormatting(bullets[0]) || customAnswer.answer.replace(/[*_#]/g, '')}
                 </p>
               );
             })()}
